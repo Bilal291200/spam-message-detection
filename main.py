@@ -5,78 +5,96 @@ import seaborn as sns
 import joblib
 
 from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
-from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix
+)
 
-# Configure visualization style
 sns.set_theme(style="whitegrid")
 
-# Load the SMS dataset
-df = pd.read_csv("spam_data.csv")
+# Load the original SMS Spam Collection dataset
+df = pd.read_csv(
+    "SMSSpamCollection",
+    sep="\t",
+    header=None,
+    names=["label", "message"],
+    encoding="utf-8"
+)
 
 print("\n========== DATASET OVERVIEW ==========")
 print(df.head())
 print("\nDataset Shape:", df.shape)
 
-# Check and clean the dataset
-print("\n========== MISSING VALUES ==========")
-print(df.isnull().sum())
+# Clean and validate the dataset
+df = df.dropna(subset=["label", "message"])
+df["label"] = df["label"].str.lower().str.strip()
+df["message"] = df["message"].astype(str).str.strip()
 
-print("\nDuplicate Records:", df.duplicated().sum())
-
+df = df[df["label"].isin(["ham", "spam"])]
 df = df.drop_duplicates()
-df = df.dropna(subset=["message", "label"])
 
-# Display message categories
 print("\n========== MESSAGE DISTRIBUTION ==========")
 print(df["label"].value_counts())
 
-# Visualize spam and non-spam messages
+# Visualize message distribution
 plt.figure(figsize=(7, 5))
 sns.countplot(data=df, x="label")
-plt.title("Spam vs Non-Spam Messages")
+plt.title("Spam vs Normal Messages")
 plt.xlabel("Message Category")
 plt.ylabel("Number of Messages")
 plt.tight_layout()
 plt.show()
 
-# Separate message text and target labels
-X = df["message"].astype(str)
-y = df["label"].str.lower().str.strip()
+# Separate message text and labels
+X = df["message"]
+y = df["label"]
 
-# Split data into training and testing sets
+# Split data while preserving class proportions
 X_train, X_test, y_train, y_test = train_test_split(
     X,
     y,
-    test_size=0.25,
+    test_size=0.20,
     random_state=42,
     stratify=y
 )
 
-# Convert text into numerical TF-IDF features
-vectorizer = TfidfVectorizer(
-    lowercase=True,
-    stop_words="english",
-    ngram_range=(1, 2)
-)
+# Build a complete text classification pipeline
+model = Pipeline([
+    (
+        "tfidf",
+        TfidfVectorizer(
+            lowercase=True,
+            stop_words="english",
+            ngram_range=(1, 2),
+            min_df=2,
+            sublinear_tf=True
+        )
+    ),
+    ("classifier", MultinomialNB(alpha=0.5))
+])
 
-X_train_vectorized = vectorizer.fit_transform(X_train)
-X_test_vectorized = vectorizer.transform(X_test)
+# Train the spam detection model
+model.fit(X_train, y_train)
 
-# Train the Naive Bayes classifier
-model = MultinomialNB()
-model.fit(X_train_vectorized, y_train)
-
-# Evaluate model performance
-predictions = model.predict(X_test_vectorized)
+# Evaluate predictions on unseen test messages
+predictions = model.predict(X_test)
 
 accuracy = accuracy_score(y_test, predictions)
 
 print("\n========== MODEL PERFORMANCE ==========")
 print("Accuracy:", round(accuracy * 100, 2), "%")
+
 print("\nClassification Report:")
-print(classification_report(y_test, predictions, zero_division=0))
+print(classification_report(
+    y_test,
+    predictions,
+    target_names=["Not Spam", "Spam"],
+    zero_division=0
+))
 
 # Display confusion matrix
 labels = ["ham", "spam"]
@@ -97,14 +115,10 @@ plt.ylabel("Actual")
 plt.tight_layout()
 plt.show()
 
-# Save the trained model and text vectorizer
-joblib.dump(
-    {
-        "model": model,
-        "vectorizer": vectorizer
-    },
-    "spam_detection_model.pkl"
-)
+# Save the complete trained pipeline
+joblib.dump(model, "spam_detection_model.pkl")
 
 print("\nModel saved successfully!")
-print("========== PROJECT TRAINING COMPLETED ==========")
+print("Training messages:", len(X_train))
+print("Testing messages:", len(X_test))
+print("========== TRAINING COMPLETED ==========")

@@ -1,38 +1,35 @@
 
 import joblib
 
-# Load the trained spam detection model
-saved_data = joblib.load("spam_detection_model.pkl")
-
-model = saved_data["model"]
-vectorizer = saved_data["vectorizer"]
+# Load the complete trained classification pipeline
+model = joblib.load("spam_detection_model.pkl")
 
 print("\n========== SPAM MESSAGE DETECTION ==========")
 
-# Get a message from the user
-message = input("\nEnter your message: ").strip()
+while True:
+    message = input("\nEnter your message (or type exit): ").strip()
 
-if not message:
-    print("Error: Message cannot be empty.")
-    raise SystemExit
+    if message.lower() == "exit":
+        print("\nSpam detection program closed.")
+        break
 
-# Convert message into TF-IDF features
-message_vectorized = vectorizer.transform([message])
+    if not message:
+        print("Please enter a valid message.")
+        continue
 
-# Predict the message category
-prediction = model.predict(message_vectorized)[0]
-probabilities = model.predict_proba(message_vectorized)[0]
+    # Predict the message category
+    prediction = model.predict([message])[0]
 
-# Display prediction
-print("\n========== PREDICTION RESULT ==========")
+    # Calculate prediction probabilities
+    probabilities = model.predict_proba([message])[0]
+    class_index = list(model.classes_).index(prediction)
+    confidence = probabilities[class_index] * 100
 
-if prediction == "spam":
-    print("Result: SPAM MESSAGE")
-else:
-    print("Result: NOT SPAM")
+    print("\n========== PREDICTION RESULT ==========")
 
-# Display model confidence for the predicted class
-class_index = list(model.classes_).index(prediction)
-confidence = probabilities[class_index] * 100
+    if prediction == "spam":
+        print("Result: SPAM MESSAGE")
+    else:
+        print("Result: NOT SPAM")
 
-print("Model Confidence:", round(confidence, 2), "%")
+    print("Model Confidence:", round(confidence, 2), "%")
